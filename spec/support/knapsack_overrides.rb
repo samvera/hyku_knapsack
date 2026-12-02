@@ -92,12 +92,14 @@ module KnapsackOverrides
     begin
       yield path
     ensure
-      if original
-        path.binwrite(original)
-      else
-        FileUtils.rm_f(path)
-        created.each { |dir| FileUtils.rmdir(dir) if dir.exist? && dir.empty? }
-      end
+      restore(path, original, created)
     end
+  end
+
+  def restore(path, original, created)
+    return path.binwrite(original) if original
+
+    FileUtils.rm_f(path)
+    created.each { |dir| FileUtils.rmdir(dir) if dir.exist? && dir.empty? }
   end
 end
