@@ -56,7 +56,7 @@ jobs:
     needs: build
     uses: notch8/actions/.github/workflows/lint.yaml@v1.0.11
     with:
-      rubocop_cmd: "cd .. && bundle && bundle exec rubocop --parallel --format progress --format junit --out rubocop.xml"
+      rubocop_cmd: "cd .. && cp hyrax-webapp/Gemfile.lock Gemfile.lock && bundle && bundle exec rubocop --parallel --format progress --format junit --out rubocop.xml"
 
   reports:
     if: always()
