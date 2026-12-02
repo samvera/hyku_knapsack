@@ -7,7 +7,8 @@ require 'rails_helper'
 # whose prepend no longer reaches its target, leaves Hyku's behavior in place.
 RSpec.describe 'knapsack decorators' do
   # "Target.prepend(Mod)", "Target.singleton_class.prepend(Mod)" and the
-  # send(:prepend, Mod) forms, as [target, module, singleton?].
+  # send(:prepend, Mod) forms, as [target, module, singleton?]. A bare
+  # `prepend` inside class_eval, or an `include`, is not checked.
   def prepends(file)
     pattern = /^\s*([A-Z][\w:]*)(\.singleton_class)?\.(?:prepend\(|send\(:prepend,\s*)([A-Z][\w:]*)\)/
     KnapsackOverrides.root.join(file).read.scan(pattern).map do |target, singleton, mod|

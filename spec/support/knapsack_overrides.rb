@@ -82,19 +82,22 @@ module KnapsackOverrides
     def strategy(*, **); end
   end
 
-  # Writes a file into the knapsack for one example and removes it, and any
-  # directory it had to create, afterwards. The engine specs already override
-  # locales this way.
+  # Writes a file into the knapsack for one example, then restores whatever was there.
   def with_file(relative_path, content)
     path = root.join(relative_path)
+    original = path.binread if path.exist?
     created = path.dirname.ascend.take_while { |dir| !dir.exist? }
     FileUtils.mkdir_p(path.dirname)
     File.write(path, content)
     begin
       yield path
     ensure
-      FileUtils.rm_f(path)
-      created.each { |dir| FileUtils.rmdir(dir) if dir.exist? && dir.empty? }
+      if original
+        path.binwrite(original)
+      else
+        FileUtils.rm_f(path)
+        created.each { |dir| FileUtils.rmdir(dir) if dir.exist? && dir.empty? }
+      end
     end
   end
 end
