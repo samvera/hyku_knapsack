@@ -29,12 +29,26 @@ jobs:
     with:
       components: '["web","worker","solr","nginx"]'
 
+  # The knapsack's Gemfile.lock is not committed; starting it from Hyku's keeps
+  # the gem versions the ones Hyku deploys with instead of the newest that resolve.
   test:
     needs: build
     uses: notch8/actions/.github/workflows/test.yaml@v1.0.11
     with:
       confdir: "/app/samvera/hyrax-webapp/solr/conf"
       rspec_cmd: "cd .. && cp hyrax-webapp/Gemfile.lock Gemfile.lock && gem install semaphore_test_boosters && bundle && rspec_booster --job $CI_NODE_INDEX/$CI_NODE_TOTAL"
+
+  # The same with flexible metadata on. Its nodes are numbered 3-5 so their
+  # artifacts (named by node index) do not collide with the test job's; the
+  # command maps them back to 0-2 of 3.
+  test-flexible:
+    needs: build
+    uses: notch8/actions/.github/workflows/test.yaml@v1.0.11
+    with:
+      confdir: "/app/samvera/hyrax-webapp/solr/conf"
+      node_index: "[3, 4, 5]"
+      node_total: "[6]"
+      rspec_cmd: "cd .. && cp hyrax-webapp/Gemfile.lock Gemfile.lock && gem install semaphore_test_boosters && bundle && HYRAX_FLEXIBLE=true rspec_booster --job $((CI_NODE_INDEX - 3))/3"
 
   lint:
     needs: build
@@ -44,5 +58,5 @@ jobs:
 
   reports:
     if: always()
-    needs: [test, lint]
+    needs: [test, test-flexible, lint]
     uses: notch8/actions/.github/workflows/report.yaml@v1.0.11

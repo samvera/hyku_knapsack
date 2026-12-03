@@ -25,6 +25,7 @@ require "factory_bot_rails"
 require 'capybara/rails'
 require 'dry-validation'
 require 'database_cleaner'
+require 'active_fedora/cleaner'
 
 Hyrax.config.admin_set_model = "AdminSetResource"
 Hyrax.config.collection_model = "CollectionResource"
@@ -66,8 +67,10 @@ ActiveRecord::Migration.maintain_test_schema!
 
 RSpec.configure do |config|
   config.fixture_paths = [Rails.root.join('spec', 'fixtures')]
+  config.file_fixture_path = Rails.root.join('spec', 'fixtures').to_s
   config.use_transactional_fixtures = false
   config.infer_spec_type_from_file_location!
+  config.filter_rails_from_backtrace!
 
   config.include HykuKnapsack::Engine.routes.url_helpers
   config.include Capybara::DSL
@@ -78,9 +81,40 @@ RSpec.configure do |config|
   config.include Warden::Test::Helpers, type: :feature
   config.include ActiveJob::TestHelper
 
-  config.before do
+  config.before(:suite) do
+    DatabaseCleaner.clean_with(:truncation)
+    Account.destroy_all
+    LocalVocabularyService.seed! if defined?(LocalVocabularyService)
+    prepare_test_solr
+  end
+
+  config.before do |example|
+    # Without Wings there is no Fedora to reset or clean; wipe Solr instead.
+    disable_wings = if ENV.key?('DISABLE_WINGS')
+                      ActiveModel::Type::Boolean.new.cast(ENV['DISABLE_WINGS'])
+                    else
+                      Hyrax.config.disable_wings
+                    end
+    ActiveFedora::Fedora.reset! unless disable_wings
+    SolrEndpoint.reset!
+    RequestStore.clear!
+    if example.metadata[:clean] || example.metadata[:clean_repo] || example.metadata[:type] == :feature
+      if disable_wings
+        Hyrax::SolrService.wipe!
+      else
+        ActiveFedora::Cleaner.clean!
+      end
+    end
+
     DatabaseCleaner.strategy = :transaction
     DatabaseCleaner.start
+  end
+
+  config.after(:each, type: :feature) do |example|
+    save_page if example.exception.present? # rubocop:disable Lint/Debugger
+    Warden.test_reset!
+    Capybara.reset_sessions!
+    page.driver.reset!
   end
 
   config.after do
