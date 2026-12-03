@@ -13,23 +13,19 @@ RSpec.describe 'knapsack locale overrides' do
     end
   end
 
-  it 'resolve to the knapsack text' do
-    expected = {}
-    HykuKnapsack::Engine.root.glob('config/locales/**/*.yml').sort.each do |file|
-      YAML.load_file(file).each do |locale, tree|
-        next unless tree.is_a?(Hash)
-        leaves(tree).each do |key, value|
-          expected[[locale, key]] = value if value.is_a?(String)
-        end
+  HykuKnapsack::Engine.root.glob('config/locales/**/*.yml').sort.each do |file|
+    it "resolve to the text in #{file.relative_path_from(HykuKnapsack::Engine.root)}" do
+      expected = YAML.load_file(file).flat_map do |locale, tree|
+        next [] unless tree.is_a?(Hash)
+        leaves(tree).filter_map { |key, value| [locale, key, value] if value.is_a?(String) }
       end
-    end
 
-    lost = expected.filter_map do |(locale, key), value|
-      actual = I18n.t(key, locale:, default: nil)
-      "#{locale}.#{key}: expected #{value.inspect}, got #{actual.inspect}" unless actual == value
-    end
+      lost = expected.filter_map do |locale, key, value|
+        actual = I18n.t(key, locale:, default: nil)
+        "#{locale}.#{key}: expected #{value.inspect}, got #{actual.inspect}" unless actual == value
+      end
 
-    skip 'this knapsack has no locale files yet' if expected.empty?
-    expect(lost).to be_empty, "#{lost.size} of #{expected.size} knapsack strings lost to another locale file:\n#{lost.first(25).join("\n")}"
+      expect(lost).to be_empty, "#{lost.size} of #{expected.size} strings lost to another locale file:\n#{lost.first(25).join("\n")}"
+    end
   end
 end
