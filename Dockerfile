@@ -1,5 +1,7 @@
 ARG HYRAX_IMAGE_VERSION=hyrax-v5.2.1
-ARG SOLR_VERSION=8
+# 9.11 removed in-process Tika; unpin once samvera/hyku#3379 lands
+ARG SOLR_VERSION=9.10
+ARG NGINX_VERSION=1.31.9-alpine
 FROM ghcr.io/samvera/hyrax/hyrax-base:$HYRAX_IMAGE_VERSION AS hyku-web
 
 USER root
@@ -34,14 +36,16 @@ FROM hyku-web AS hyku-worker
 CMD ["./bin/worker"]
 
 FROM solr:${SOLR_VERSION} AS hyku-solr
+# Hyku's configset needs <lib> loading and Caffeine caches on Solr 9; Solr 8.3+ accepts these too.
 ENV SOLR_USER="solr" \
-    SOLR_GROUP="solr"
+    SOLR_GROUP="solr" \
+    SOLR_OPTS="-Dsolr.config.lib.enabled=true -Dsolr.filterCache.class=solr.CaffeineCache -Dsolr.queryResultCache.class=solr.CaffeineCache -Dsolr.documentCache.class=solr.CaffeineCache"
 USER root
 COPY --chown=solr:solr hyrax-webapp/solr/security.json /var/solr/data/security.json
 COPY --chown=solr:solr hyrax-webapp/solr/conf /opt/solr/server/solr/configsets/hyku/conf
 USER $SOLR_USER
 
-FROM ghcr.io/notch8/scripts/bitnamilegacy-nginx:1.21.6-debian-11-r21 AS hyku-nginx
-COPY --from=hyku-web /app/samvera/hyrax-webapp/public/assets /app/samvera/hyrax-webapp/public/assets
-COPY --from=hyku-web /app/samvera/hyrax-webapp/public/pdf.js /app/samvera/hyrax-webapp/public/pdf.js
-COPY --from=hyku-web /app/samvera/hyrax-webapp/public/uv /app/samvera/hyrax-webapp/public/uv
+FROM nginx/nginx-unprivileged:$NGINX_VERSION AS hyku-nginx
+COPY --chown=101:101 --from=hyku-web /app/samvera/hyrax-webapp/public/assets /app/samvera/hyrax-webapp/public/assets
+COPY --chown=101:101 --from=hyku-web /app/samvera/hyrax-webapp/public/pdf.js /app/samvera/hyrax-webapp/public/pdf.js
+COPY --chown=101:101 --from=hyku-web /app/samvera/hyrax-webapp/public/uv /app/samvera/hyrax-webapp/public/uv

@@ -27,6 +27,7 @@ volumes:
   assets:
   cache:
   db:
+  db18:
   fcrepo:
   node_modules:
   redis:
@@ -70,6 +71,12 @@ services:
     extends:
       file: hyrax-webapp/docker-compose.yml
       service: db
+    image: postgres:18
+    # Postgres 18 can't open the old Postgres 11 `db` volume, so it starts on its own volume; PGDATA keeps the pre-18 path.
+    environment:
+      - PGDATA=/var/lib/postgresql/data
+    volumes:
+      - db18:/var/lib/postgresql/data
 
   web:
     <<: *app
