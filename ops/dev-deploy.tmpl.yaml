@@ -1,0 +1,93 @@
+# Dev-only values, layered over ops/shared-deploy.tmpl.yaml by bin/helm_deploy.
+# REPLACE_ME: the hyphenated release name prefix (e.g. tufts-knapsack); REPLACE_DB_NAME: its underscored form (e.g. tufts_knapsack).
+
+# Used by templates in shared-deploy.tmpl.yaml; not chart values.
+knapsack:
+  environment: dev
+  host: REPLACE_ME-dev.notch8.cloud
+  contactEmail: support@notch8.com
+  initialAdminEmail: admin@example.com
+  smtp:
+    address: maildev-smtp.maildev.svc.cluster.local
+    domain: maildev-smtp.maildev.svc.cluster.local
+    port: 1025
+    userName: admin
+    starttls: false
+
+replicaCount: 1
+
+resources:
+  limits:
+    memory: "4Gi"
+    cpu: "1250m"
+  requests:
+    memory: "2Gi"
+    cpu: "250m"
+
+# No commonLabels/podLabels in this chart, so podAnnotations is the only lever for tying pods to the project/environment.
+podAnnotations:
+  project: REPLACE_ME
+  environment: dev
+
+# db-setup's migration-count check queries schema_migrations before db:create
+# ever runs, so it dies under `set -e` against a genuinely empty database.
+# Host/user/db are hardcoded, not $DB_HOST-style: this container gets no env
+# from the chart, and envsubst blanks any $VARNAME with no matching CI secret.
+dbPreSetupInitContainer:
+  - name: ensure-schema-migrations
+    image: "ghcr.io/$REPO_LOWER/web:$TAG"
+    command:
+      - sh
+      - -c
+      - PGPASSWORD=$DB_PASSWORD psql -h postgres-18-pooler.postgres.svc.cluster.local -p 5432 -U postgres REPLACE_DB_NAME_dev -c "CREATE TABLE IF NOT EXISTS schema_migrations (version character varying(255) NOT NULL PRIMARY KEY);"
+
+ingress:
+  hosts:
+    - host: REPLACE_ME-dev.notch8.cloud
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+    - host: "*.REPLACE_ME-dev.notch8.cloud"
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  annotations:
+    nginx.org/websocket-services: "REPLACE_ME-dev-nginx"
+  tls:
+    - hosts:
+        - REPLACE_ME-dev.notch8.cloud
+        - "*.REPLACE_ME-dev.notch8.cloud"
+      secretName: REPLACE_ME-dev-tls
+
+worker:
+  resources:
+    limits:
+      memory: "6Gi"
+      cpu: "1000m"
+    requests:
+      memory: "3Gi"
+      cpu: "100m"
+
+fits:
+  resources:
+    limits:
+      memory: "2Gi"
+      cpu: "1000m"
+    requests:
+      memory: "1Gi"
+      cpu: "250m"
+
+redis:
+  master:
+    resources:
+      limits:
+        memory: "512Mi"
+        cpu: "100m"
+      requests:
+        memory: "256Mi"
+        cpu: "20m"
+
+externalPostgresql:
+  database: REPLACE_DB_NAME_dev
+
+externalSolrCollection: "REPLACE_ME-dev"
