@@ -33,13 +33,20 @@ podAnnotations:
 # ever runs, so it dies under `set -e` against a genuinely empty database.
 # Host/user/db are hardcoded, not $DB_HOST-style: this container gets no env
 # from the chart, and envsubst blanks any $VARNAME with no matching CI secret.
+# The password comes from the chart's own Secret so it stays out of the pod's command line.
 dbPreSetupInitContainer:
   - name: ensure-schema-migrations
     image: "ghcr.io/$REPO_LOWER/web:$TAG"
+    env:
+      - name: PGPASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: REPLACE_ME-staging-hyrax
+            key: DB_PASSWORD
     command:
       - sh
       - -c
-      - PGPASSWORD=$DB_PASSWORD psql -h postgres-18-pooler.postgres.svc.cluster.local -p 5432 -U postgres REPLACE_DB_NAME_staging -c "CREATE TABLE IF NOT EXISTS schema_migrations (version character varying(255) NOT NULL PRIMARY KEY);"
+      - psql -h postgres-18-pooler.postgres.svc.cluster.local -p 5432 -U postgres REPLACE_DB_NAME_staging -c "CREATE TABLE IF NOT EXISTS schema_migrations (version character varying(255) NOT NULL PRIMARY KEY);"
 
 ingress:
   hosts:
