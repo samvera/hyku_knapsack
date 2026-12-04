@@ -7,6 +7,8 @@ knapsack:
   host: REPLACE_ME-dev.notch8.cloud
   contactEmail: support@notch8.com
   initialAdminEmail: admin@example.com
+  # The notch8-ops `repository-dev` bucket: <cluster>-repository-dev-<account id>.
+  repositoryS3Bucket: REPLACE_REPOSITORY_BUCKET
   smtp:
     address: maildev-smtp.maildev.svc.cluster.local
     domain: maildev-smtp.maildev.svc.cluster.local

@@ -173,6 +173,13 @@ extraEnvVars: |-
     value: "5"
   - name: RAILS_SERVE_STATIC_FILES
     value: "true"
+  # Original files go to S3 instead of the uploads volume; credentials come from the AWS SDK's default chain (no keys in env).
+  - name: REPOSITORY_S3_STORAGE
+    value: "true"
+  - name: REPOSITORY_S3_BUCKET
+    value: {{ .Values.knapsack.repositoryS3Bucket }}
+  - name: REPOSITORY_S3_REGION
+    value: {{ .Values.knapsack.repositoryS3Region }}
   - name: REDIS_URL
     value: redis://:$REDIS_PASSWORD@{{ .Release.Name }}-redis-master:6379/0
   - name: SENTRY_DSN
@@ -204,6 +211,10 @@ extraEnvVars: |-
   {{- with .Values.knapsack.extraEnvVars }}
   {{- toYaml . | nindent 0 }}
   {{- end }}
+
+# Shared defaults for `knapsack.*` values the env files may override.
+knapsack:
+  repositoryS3Region: us-east-1
 
 worker:
   # Long enough for in-flight jobs (imports, derivatives) to finish on scale-down and rollout (chart default is 30s).
@@ -264,6 +275,9 @@ fits:
   enabled: true
   servicePort: 8080
   subPath: /fits
+  # The fits chart (0.2.0) reads only this for its probes; the JVM takes ~90s to start at 250m CPU, past the default 15s delay plus 30s of liveness failures.
+  healthCheck:
+    initialDelay: 120
 
 externalPostgresql:
   host: postgres-18-pooler.postgres.svc.cluster.local
