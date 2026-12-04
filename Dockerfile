@@ -1,5 +1,6 @@
 ARG HYRAX_IMAGE_VERSION=hyrax-v5.2.1
-ARG SOLR_VERSION=8
+# 9.11 removed in-process Tika; unpin once samvera/hyku#3379 lands
+ARG SOLR_VERSION=9.10
 ARG NGINX_VERSION=1.31.9-alpine
 FROM ghcr.io/samvera/hyrax/hyrax-base:$HYRAX_IMAGE_VERSION AS hyku-web
 
@@ -35,8 +36,10 @@ FROM hyku-web AS hyku-worker
 CMD ["./bin/worker"]
 
 FROM solr:${SOLR_VERSION} AS hyku-solr
+# Hyku's configset needs <lib> loading and Caffeine caches on Solr 9; Solr 8.3+ accepts these too.
 ENV SOLR_USER="solr" \
-    SOLR_GROUP="solr"
+    SOLR_GROUP="solr" \
+    SOLR_OPTS="-Dsolr.config.lib.enabled=true -Dsolr.filterCache.class=solr.CaffeineCache -Dsolr.queryResultCache.class=solr.CaffeineCache -Dsolr.documentCache.class=solr.CaffeineCache"
 USER root
 COPY --chown=solr:solr hyrax-webapp/solr/security.json /var/solr/data/security.json
 COPY --chown=solr:solr hyrax-webapp/solr/conf /opt/solr/server/solr/configsets/hyku/conf
