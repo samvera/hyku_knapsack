@@ -15,12 +15,16 @@ RSpec.describe 'the knapsack spec harness' do
     expect(Rails.application).to be_a Hyku::Application
   end
 
-  it 'points Hyrax at the Valkyrie admin set model' do
-    expect(Hyrax.config.admin_set_model).to eq 'AdminSetResource'
+  it 'points Hyrax at a Valkyrie admin set model' do
+    expect(Hyrax.config.admin_set_class).to be <= Hyrax::AdministrativeSet
   end
 
-  it 'points Hyrax at the Valkyrie collection model' do
-    expect(Hyrax.config.collection_model).to eq 'CollectionResource'
+  it 'points Hyrax at a Valkyrie collection model' do
+    expect(Hyrax.config.collection_class).to be <= Hyrax::PcdmCollection
+  end
+
+  it 'runs the Valkyrie transition only while Wings is on' do
+    expect(Hyrax.config.valkyrie_transition?).to eq !Hyrax.config.disable_wings
   end
 
   it 'looks for factories in Hyrax, the host application and the engine' do

@@ -2,6 +2,15 @@
 
 # Use this to override any Hyrax configuration from the Knapsack
 
+# Set a knapsack's own admin set and collection models here, outside after_initialize.
+# Hyrax's controllers read them when they load, and some load before after_initialize
+# runs: collection controllers in every environment, the admin sets controller under
+# eager loading (as in production).
+# Hyrax.config do |config|
+#   config.admin_set_model = 'Department'
+#   config.collection_model = 'Exhibit'
+# end
+
 # Needs to stay in #after_initialize
 # @see https://github.com/notch8/palni_palci_knapsack/commit/e17e7e56
 Rails.application.config.after_initialize do
