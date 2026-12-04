@@ -2,10 +2,10 @@
 
 require 'rails_helper'
 
-# The pages a deploy must not break, rendered with the knapsack loaded. Run in
-# both metadata modes (HYRAX_FLEXIBLE true and false, see build-test-lint.yaml),
-# so a page that only breaks under one, such as Works > New for a flexible
-# profile field (samvera/hyku#3371), fails here before it reaches staging.
+# The pages a deploy must not break, rendered with the knapsack loaded in the
+# metadata mode the app runs, so a page that breaks under it, such as Works > New
+# for a flexible profile field (samvera/hyku#3371), fails here before it reaches
+# staging.
 #
 # Hyku's own feature specs (hyrax-webapp/spec/features) test what each page
 # does; this checks every page renders whole: a 200, no missing translations,
