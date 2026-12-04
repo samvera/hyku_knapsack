@@ -234,7 +234,18 @@ Any file with `_decorator.rb` in the app or lib directory will automatically be 
 
 ### Deployment scripts
 
-Deployment code can be added as needed.
+`bin/helm_deploy` deploys the [Hyrax Helm chart](https://github.com/samvera/hyrax/tree/main/chart/hyrax) with values from `ops/`: `shared-deploy.tmpl.yaml` holds what every environment shares, and `dev`, `staging` and `production` files hold only what differs. Lists in an environment file replace the shared list rather than merging with it. Before the first deploy, replace `REPLACE_ME` with your hyphenated release name prefix (e.g. `my-knapsack`) and `REPLACE_DB_NAME` with its underscored form (e.g. `my_knapsack`).
+
+The `Deploy` workflow fills `$VARIABLES` in these templates from GitHub environment secrets with `envsubst` (write a literal `$` as `${DOLLAR}`), then runs `bin/helm_deploy`, which runs `helm lint` before `helm upgrade`. The `Deploy Values` workflow lints each environment on pull requests; locally, `HELM_LINT_ONLY=true` does the same without deploying.
+
+These templates target [Notch8](https://notch8.com)'s cluster. On another cluster, review:
+
+- **Hosts and TLS:** `*.notch8.cloud` hosts and the `letsencrypt-production-dns` cert-manager issuer
+- **Ingress:** `nginx.org/*` annotations, which need NGINX Inc's ingress controller rather than ingress-nginx
+- **Cluster services:** the `aws-efs` storage class; `externalPostgresql.host` (a connection pooler, which is why `PGSSLMODE`, `DB_PREPARED_STATEMENTS` and `DB_ADVISORY_LOCKS` are set) and the `ensure-schema-migrations` init container's host; `externalSolrHost`; the `kube-dns` resolver used by `nginx.upstream.leastConn`
+- **Mail:** maildev on dev and staging, SendGrid on production (`knapsack.smtp`)
+- **Edge and logging:** Cloudflare real-IP ranges and the `loki` access log format in `nginx.extraHttpConfig`
+- **Pipeline:** the [notch8/actions](https://github.com/notch8/actions) workflows, their `dtzar/helm-kubectl` container and the `github` image pull secret
 
 ### Theme files
 

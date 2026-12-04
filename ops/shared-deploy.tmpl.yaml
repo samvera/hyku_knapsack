@@ -1,5 +1,6 @@
 # Values identical in every environment. bin/helm_deploy layers ops/<env>-deploy.tmpl.yaml over this file;
 # anything that differs per environment lives only there (lists replace, they don't merge), often as a `knapsack.*` value used below.
+# These target Notch8's cluster; see "Deployment scripts" in the README for what to change elsewhere.
 
 # Chart default path "/" does a full Solr+DB-backed page render - too slow/heavy for a health check. /healthz (okcomputer, mounted by Hyrax's own config/initializers/1_healthz.rb) is cheap and dependency-free.
 startupProbe:
