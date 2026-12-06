@@ -10,5 +10,10 @@ require "hyku_knapsack/engine"
 ENV['HYRAX_DISABLE_INCLUDE_METADATA'] = 'true' if ENV['HYRAX_FLEXIBLE'] == 'true'
 
 module HykuKnapsack
-  # Your code goes here...
+  # The work types listed in config/work_types.yml, for config/initializers/hyrax.rb to register
+  def self.work_types(list = Engine.root.join('config', 'work_types.yml'))
+    return [] unless File.exist?(list)
+
+    (YAML.safe_load_file(list) || []).map(&:to_sym)
+  end
 end

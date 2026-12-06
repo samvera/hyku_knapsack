@@ -1,0 +1,2 @@
+# Work types for config/initializers/hyrax.rb to register, one per line.
+# `rails generate hyku_knapsack:work_resource` adds to this list, and `rails destroy` removes from it.
