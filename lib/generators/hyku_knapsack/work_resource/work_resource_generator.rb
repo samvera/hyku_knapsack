@@ -86,10 +86,12 @@ class HykuKnapsack::WorkResourceGenerator < Rails::Generators::NamedBase
   # Lists the type for config/initializers/hyrax.rb to register
   def register_work
     work_types = '../config/work_types.yml'
-    return say_status('skip', "no #{work_types}; register #{class_name} in hyrax.rb", :yellow) \
-      unless File.exist?(File.expand_path(work_types, destination_root))
+    path = File.expand_path(work_types, destination_root)
+    return say_status('skip', "no #{work_types}; register #{class_name} in hyrax.rb", :yellow) unless File.exist?(path)
 
-    append_to_file work_types, "- #{[*class_path, file_name].join('/')}\n"
+    entry = "- #{[*class_path, file_name].join('/').inspect}\n"
+    entry = "\n#{entry}" unless revoking? || File.read(path).then { |list| list.empty? || list.end_with?("\n") }
+    append_to_file work_types, entry
   end
 
   def create_indexer

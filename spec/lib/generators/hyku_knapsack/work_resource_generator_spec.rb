@@ -91,19 +91,19 @@ RSpec.describe HykuKnapsack::WorkResourceGenerator do
     it 'gains the type' do
       generate(:register_work)
 
-      expect(written(work_types)).to eq "#{template_list}- thing\n"
+      expect(written(work_types)).to eq "#{template_list}- \"thing\"\n"
     end
 
     it 'gains the type once when the generator runs again' do
       2.times { generate(:register_work) }
 
-      expect(written(work_types)).to eq "#{template_list}- thing\n"
+      expect(written(work_types)).to eq "#{template_list}- \"thing\"\n"
     end
 
     it 'gains a namespaced type by its path' do
       generate(:register_work, name: 'Abc::Thing')
 
-      expect(written(work_types)).to eq "#{template_list}- abc/thing\n"
+      expect(written(work_types)).to eq "#{template_list}- \"abc/thing\"\n"
     end
 
     it 'loses only the type when the generator is revoked' do
@@ -111,7 +111,20 @@ RSpec.describe HykuKnapsack::WorkResourceGenerator do
       generate(:register_work, name: 'ThingTwo')
       generate(:register_work, behavior: :revoke)
 
-      expect(written(work_types)).to eq "#{template_list}- thing_two\n"
+      expect(written(work_types)).to eq "#{template_list}- \"thing_two\"\n"
+    end
+
+    it 'gains the type on its own line when the list does not end with a newline' do
+      File.write(File.join(knapsack, work_types), '- article')
+      generate(:register_work)
+
+      expect(written(work_types)).to eq "- article\n- \"thing\"\n"
+    end
+
+    it 'gains a type whose name YAML would otherwise read as a value' do
+      generate(:register_work, name: 'On')
+
+      expect(HykuKnapsack.work_types(File.join(knapsack, work_types))).to eq [:on]
     end
   end
 
