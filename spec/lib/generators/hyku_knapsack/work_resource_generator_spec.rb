@@ -12,8 +12,8 @@ RSpec.describe HykuKnapsack::WorkResourceGenerator do
 
   after { FileUtils.remove_entry(knapsack) }
 
-  def generate(action, name: 'Thing', args: [])
-    generator = described_class.new([name], args, destination_root: destination)
+  def generate(action, name: 'Thing', args: [], behavior: :invoke)
+    generator = described_class.new([name], args, destination_root: destination, behavior:)
     generator.shell.mute { generator.public_send(action) }
   end
 
@@ -76,6 +76,63 @@ RSpec.describe HykuKnapsack::WorkResourceGenerator do
 
     it 'keeps the flexible metadata hook Hyrax generates' do
       expect(written('app/forms/thing_form.rb')).to include 'check_if_flexible(Thing)'
+    end
+  end
+
+  describe 'the work type list' do
+    let(:work_types) { 'config/work_types.yml' }
+    let(:template_list) { HykuKnapsack::Engine.root.join(work_types).read }
+
+    before do
+      FileUtils.mkdir_p(File.join(knapsack, 'config'))
+      File.write(File.join(knapsack, work_types), template_list)
+    end
+
+    it 'gains the type' do
+      generate(:register_work)
+
+      expect(written(work_types)).to eq "#{template_list}- \"thing\"\n"
+    end
+
+    it 'gains the type once when the generator runs again' do
+      2.times { generate(:register_work) }
+
+      expect(written(work_types)).to eq "#{template_list}- \"thing\"\n"
+    end
+
+    it 'gains a namespaced type by its path' do
+      generate(:register_work, name: 'Abc::Thing')
+
+      expect(written(work_types)).to eq "#{template_list}- \"abc/thing\"\n"
+    end
+
+    it 'loses only the type when the generator is revoked' do
+      generate(:register_work)
+      generate(:register_work, name: 'ThingTwo')
+      generate(:register_work, behavior: :revoke)
+
+      expect(written(work_types)).to eq "#{template_list}- \"thing_two\"\n"
+    end
+
+    it 'gains the type on its own line when the list does not end with a newline' do
+      File.write(File.join(knapsack, work_types), '- article')
+      generate(:register_work)
+
+      expect(written(work_types)).to eq "- article\n- \"thing\"\n"
+    end
+
+    it 'gains a type whose name YAML would otherwise read as a value' do
+      generate(:register_work, name: 'On')
+
+      expect(HykuKnapsack.work_types(File.join(knapsack, work_types))).to eq [:on]
+    end
+  end
+
+  describe 'a knapsack without the work type list' do
+    it 'is left without one' do
+      generate(:register_work)
+
+      expect(File).not_to exist(File.join(knapsack, 'config/work_types.yml'))
     end
   end
 

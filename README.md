@@ -267,7 +267,7 @@ To use the generator, run the following command from the root of your knapsack p
 ```bash
 bundle exec rails generate hyku_knapsack:work_resource WorkType
 ```
-Replace `WorkType` with the desired name for your new work type. The generator will create the necessary model, controller, form, indexer, and view files in the appropriate directories within the knapsack.
+Replace `WorkType` with the desired name for your new work type. The generator will create the necessary model, controller, form, indexer, and view files in the appropriate directories within the knapsack, and add the type to `config/work_types.yml`, the list `config/initializers/hyrax.rb` registers with Hyrax. `bundle exec rails destroy hyku_knapsack:work_resource WorkType` removes the files and the list entry.
 
 ## Converting a Fork of Hyku Prime to a Knapsack
 

@@ -83,21 +83,15 @@ class HykuKnapsack::WorkResourceGenerator < Rails::Generators::NamedBase
     template('form.rb.erb', File.join('../app/forms/', class_path, "#{file_name}_form.rb"))
   end
 
-  # Inserts after the last registered work, or at the top of the config block
+  # Lists the type for config/initializers/hyrax.rb to register
   def register_work
-    config = '../config/initializers/hyrax.rb'
-    lastmatch = nil
-    in_root do
-      File.open(config).each_line do |line|
-        lastmatch = line if line.match?(/config.register_curation_concern :(?!#{file_name})/)
-      end
-      content = "  # Injected via `rails g hyrax:work_resource #{class_name}`\n" \
-                "  config.register_curation_concern #{registration_path_symbol}\n"
-      anchor = lastmatch || "Hyrax.config do |config|\n"
-      inject_into_file config, after: anchor do
-        content
-      end
-    end
+    work_types = '../config/work_types.yml'
+    path = File.expand_path(work_types, destination_root)
+    return say_status('skip', "no #{work_types}; register #{class_name} in hyrax.rb", :yellow) unless File.exist?(path)
+
+    entry = "- #{[*class_path, file_name].join('/').inspect}\n"
+    entry = "\n#{entry}" unless revoking? || File.read(path).then { |list| list.empty? || list.end_with?("\n") }
+    append_to_file work_types, entry
   end
 
   def create_indexer
@@ -151,13 +145,6 @@ class HykuKnapsack::WorkResourceGenerator < Rails::Generators::NamedBase
 
   def rspec_installed?
     defined?(RSpec) && defined?(RSpec::Rails)
-  end
-
-  def registration_path_symbol
-    return ":#{file_name}" if class_path.blank?
-    # creates a symbol with a path like "abc/scholarly_paper" where abc
-    # is the namespace and scholarly_paper is the resource name
-    ":\"#{File.join(class_path, file_name)}\""
   end
 
   def revoking?

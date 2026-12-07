@@ -20,5 +20,7 @@ Rails.application.config.after_initialize do
     # Prepend to ensure knapsack profile is checked before the host app's profiles.
     config.schema_loader_config_search_paths.unshift(HykuKnapsack::Engine.root) \
       if config.respond_to?(:schema_loader_config_search_paths)
+
+    HykuKnapsack.work_types.each { |type| config.register_curation_concern type }
   end
 end
