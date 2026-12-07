@@ -1,0 +1,343 @@
+# Values identical in every environment. bin/helm_deploy layers ops/<env>-deploy.tmpl.yaml over this file;
+# anything that differs per environment lives only there (lists replace, they don't merge), often as a `knapsack.*` value used below.
+# These target Notch8's cluster; see "Deployment scripts" in the README for what to change elsewhere.
+
+# Chart default path "/" does a full Solr+DB-backed page render - too slow/heavy for a health check. /healthz (okcomputer, mounted by Hyrax's own config/initializers/1_healthz.rb) is cheap and dependency-free.
+startupProbe:
+  enabled: true
+  path: "/healthz"
+  failureThreshold: 30
+livenessProbe:
+  enabled: true
+  path: "/healthz"
+  initialDelaySeconds: 15
+  periodSeconds: 60
+  timeoutSeconds: 60
+  failureThreshold: 6
+readinessProbe:
+  enabled: true
+  path: "/healthz"
+  initialDelaySeconds: 15
+  periodSeconds: 60
+  timeoutSeconds: 60
+  failureThreshold: 6
+
+# Prefer spreading web replicas across AZs, then across nodes once every AZ has one; nothing does this automatically.
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: topology.kubernetes.io/zone
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: hyrax
+      - weight: 50
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: hyrax
+
+brandingVolume:
+  storageClass: aws-efs
+derivativesVolume:
+  storageClass: aws-efs
+uploadsVolume:
+  storageClass: aws-efs
+  size: 200Gi
+
+imagePullSecrets:
+ - name: github
+
+extraVolumeMounts: &volMounts
+  - name: uploads
+    mountPath: /app/samvera/hyrax-webapp/tmp/imports
+    subPath: imports
+  - name: uploads
+    mountPath: /app/samvera/hyrax-webapp/tmp/exports
+    subPath: exports
+  - name: uploads
+    mountPath: /app/samvera/hyrax-webapp/public/system
+    subPath: public-system
+  - name: uploads
+    mountPath: /app/samvera/hyrax-webapp/public/uploads
+    subPath: public-uploads
+  - name: uploads
+    mountPath: /app/samvera/hyrax-webapp/tmp/network_files
+    subPath: network-files
+  - name: uploads
+    mountPath: /app/samvera/hyrax-webapp/storage/files
+    subPath: storage-files
+  - name: tmp
+    mountPath: /tmp
+
+# Capped so runaway temp files evict the pod instead of filling the node's disk.
+extraVolumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 20Gi
+
+ingress:
+  enabled: true
+  ingressClassName: "nginx"
+  annotations:
+    nginx.org/client-max-body-size: "0"
+    cert-manager.io/cluster-issuer: "letsencrypt-production-dns"
+
+# A template string, rendered by the chart for web and worker pods. The chart's own env ConfigMap already sets
+# the Solr, Redis host, FITS and DB host variables from externalSolr*, redis and externalPostgresql values.
+extraEnvVars: |-
+  - name: BUNDLE_DISABLE_LOCAL_BRANCH_CHECK
+    value: "true"
+  - name: BUNDLE_LOCAL__HYKU_KNAPSACK
+    value: /app/samvera
+  - name: CH12N_TOOL
+    value: fits_servlet
+  - name: CLIENT_ADMIN_USER_EMAIL
+    value: $CLIENT_ADMIN_USER_EMAIL
+  - name: CLIENT_ADMIN_USER_PASSWORD
+    value: $CLIENT_ADMIN_USER_PASSWORD
+  - name: CONFDIR
+    value: "/app/samvera/hyrax-webapp/solr/conf"
+  - name: DB_ADAPTER
+    value: postgresql
+  - name: DB_NAME
+    value: {{ .Values.externalPostgresql.database }}
+  - name: DB_USER
+    value: {{ .Values.externalPostgresql.username }}
+  # The cluster's Postgres is behind a pooler, which needs TLS and can't hold prepared statements or advisory locks.
+  - name: PGSSLMODE
+    value: require
+  - name: DB_PREPARED_STATEMENTS
+    value: "false"
+  - name: DB_ADVISORY_LOCKS
+    value: "false"
+  - name: DISABLE_ANALYTICS_FEATURES
+    value: "false"
+  - name: GOOGLE_ANALYTICS_ID
+    value: $GOOGLE_ANALYTICS_ID
+  - name: GOOGLE_ANALYTICS_PROPERTY_ID
+    value: "$GOOGLE_ANALYTICS_PROPERTY_ID"
+  - name: GOOGLE_ACCOUNT_JSON
+    value: $GOOGLE_ACCOUNT_JSON
+  {{- with .Values.knapsack.goodJobMaxThreads }}
+  - name: GOOD_JOB_MAX_THREADS
+    value: {{ . | quote }}
+  {{- end }}
+  - name: HYKU_ADMIN_HOST
+    value: {{ .Values.knapsack.host }}
+  - name: HYKU_ADMIN_ONLY_TENANT_CREATION
+    value: "false"
+  - name: HYKU_ALLOW_SIGNUP
+    value: "false"
+  - name: HYKU_BLOCK_VALKYRIE_REDIRECT
+    value: "false"
+  - name: HYKU_BULKRAX_ENABLED
+    value: "true"
+  - name: HYKU_CONTACT_EMAIL
+    value: {{ .Values.knapsack.contactEmail }}
+  - name: HYKU_CONTACT_EMAIL_TO
+    value: {{ .Values.knapsack.contactEmail }}
+  - name: HYKU_DEFAULT_HOST
+    value: "%{tenant}.{{ .Values.knapsack.host }}"
+  - name: HYKU_FILE_ACL
+    value: "false"
+  - name: HYKU_MULTITENANT
+    value: "true"
+  - name: HYKU_ROOT_HOST
+    value: {{ .Values.knapsack.host }}
+  - name: HYRAX_ACTIVE_JOB_QUEUE
+    value: good_job
+  - name: HYRAX_ANALYTICS
+    value: "false"
+  - name: HYRAX_FLEXIBLE
+    value: "true"
+  - name: HYRAX_VALKYRIE
+    value: "true"
+  - name: INITIAL_ADMIN_EMAIL
+    value: {{ .Values.knapsack.initialAdminEmail }}
+  - name: INITIAL_ADMIN_PASSWORD
+    value: $INITIAL_ADMIN_PASSWORD
+  - name: IN_DOCKER
+    value: "true"
+  - name: NEGATIVE_CAPTCHA_SECRET
+    value: $NEGATIVE_CAPTCHA_SECRET
+  - name: RAILS_CACHE_STORE_URL
+    value: redis://:$REDIS_PASSWORD@{{ .Release.Name }}-redis-master:6379/0
+  - name: RAILS_ENV
+    value: production
+  - name: RAILS_LOG_TO_STDOUT
+    value: "true"
+  - name: RAILS_MAX_THREADS
+    value: "5"
+  - name: RAILS_SERVE_STATIC_FILES
+    value: "true"
+  # Original files go to S3 instead of the uploads volume; credentials come from the AWS SDK's default chain (no keys in env).
+  - name: REPOSITORY_S3_STORAGE
+    value: "true"
+  - name: REPOSITORY_S3_BUCKET
+    value: {{ .Values.knapsack.repositoryS3Bucket }}
+  - name: REPOSITORY_S3_REGION
+    value: {{ .Values.knapsack.repositoryS3Region }}
+  - name: REDIS_URL
+    value: redis://:$REDIS_PASSWORD@{{ .Release.Name }}-redis-master:6379/0
+  - name: SENTRY_DSN
+    value: $SENTRY_DSN
+  - name: SENTRY_ENVIRONMENT
+    value: {{ .Values.knapsack.environment }}
+  - name: SMTP_ADDRESS
+    value: {{ .Values.knapsack.smtp.address | quote }}
+  - name: SMTP_DOMAIN
+    value: {{ .Values.knapsack.smtp.domain | quote }}
+  - name: SMTP_ENABLED
+    value: "true"
+  - name: SMTP_PORT
+    value: {{ .Values.knapsack.smtp.port | quote }}
+  - name: SMTP_TYPE
+    value: "plain"
+  - name: SMTP_USER_NAME
+    value: {{ .Values.knapsack.smtp.userName | quote }}
+  - name: SMTP_STARTTLS
+    value: {{ .Values.knapsack.smtp.starttls | quote }}
+  - name: SMTP_PASSWORD
+    value: $SMTP_PASSWORD
+  - name: TEST_USER_EMAIL
+    value: user@example.com
+  - name: TEST_USER_PASSWORD
+    value: $TEST_USER_PASSWORD
+  - name: VALKYRIE_ID_TYPE
+    value: string
+  {{- with .Values.knapsack.extraEnvVars }}
+  {{- toYaml . | nindent 0 }}
+  {{- end }}
+
+# Shared defaults for `knapsack.*` values the env files may override.
+knapsack:
+  repositoryS3Region: us-east-1
+
+worker:
+  # Long enough for in-flight jobs (imports, derivatives) to finish on scale-down and rollout (chart default is 30s).
+  terminationGracePeriodSeconds: 10800
+  replicaCount: 1
+  extraVolumeMounts: *volMounts
+  extraVolumes:
+    - name: tmp
+      emptyDir:
+        sizeLimit: 20Gi
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: topology.kubernetes.io/zone
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: hyrax-worker
+  podSecurityContext:
+    runAsUser: 1001
+    runAsGroup: 101
+    fsGroup: 101
+    fsGroupChangePolicy: "OnRootMismatch"
+podSecurityContext:
+  runAsUser: 1001
+  runAsGroup: 101
+  fsGroup: 101
+  fsGroupChangePolicy: "OnRootMismatch"
+
+embargoRelease:
+  enabled: false
+leaseRelease:
+  enabled: false
+
+fcrepo:
+  enabled: false
+
+postgresql:
+  enabled: false
+redis:
+  master:
+    # Keeps cluster-autoscaler scale-downs from evicting Redis.
+    podAnnotations:
+      cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+  # Bitnami stopped publishing free images; bitnamilegacy keeps the chart's Redis pullable.
+  image:
+    repository: bitnamilegacy/redis
+    tag: 7.0.2-debian-11-r7
+  enabled: true
+  architecture: standalone
+  auth:
+    password: $REDIS_PASSWORD
+solr:
+  enabled: false
+
+fits:
+  enabled: true
+  servicePort: 8080
+  subPath: /fits
+  # The fits chart (0.2.0) reads only this for its probes; the JVM takes ~90s to start at 250m CPU, past the default 15s delay plus 30s of liveness failures.
+  healthCheck:
+    initialDelay: 120
+
+externalPostgresql:
+  host: postgres-18-pooler.postgres.svc.cluster.local
+  username: postgres
+  password: $DB_PASSWORD
+
+externalSolrHost: solr.solr.svc.cluster.local
+externalSolrPort: "8983"
+externalSolrUser: admin
+externalSolrPassword: $SOLR_ADMIN_PASSWORD
+
+nginx:
+  enabled: true
+  # Balances requests across web pods instead of pinning connections to one (samvera/hyrax#7771, chart 4.2.1+).
+  upstream:
+    leastConn: true
+    resolver: kube-dns.kube-system.svc.cluster.local valid=10s
+  service:
+    type: ClusterIP
+  image:
+    repository: "ghcr.io/$REPO_LOWER/nginx"
+    tag: "$TAG"
+  # The chart's default server block covers keepalive, file caching, proxy headers and asset paths; this only adds logging and real client IPs.
+  extraHttpConfig: |-
+
+    map ${DOLLAR}status ${DOLLAR}loggable {
+        ~^444  0;
+        default 1;
+    }
+
+    log_format loki 'host=${DOLLAR}host ip=${DOLLAR}http_x_forwarded_for remote_user=${DOLLAR}remote_user [${DOLLAR}time_local] '
+                      'request="${DOLLAR}request" status=${DOLLAR}status bytes=${DOLLAR}body_bytes_sent '
+                      'referer="${DOLLAR}http_referer" agent="${DOLLAR}http_user_agent" request_time=${DOLLAR}request_time upstream_response_time=${DOLLAR}upstream_response_time upstream_response_length=${DOLLAR}upstream_response_length cache_status=${DOLLAR}upstream_cache_status';
+
+    # Cloudflare ips see for refresh
+    # https://support.cloudflare.com/hc/en-us/articles/200170786-Restoring-original-visitor-IPs-logging-visitor-IP-addresses
+    # update list https://www.cloudflare.com/ips/
+    set_real_ip_from 103.21.244.0/22;
+    set_real_ip_from 103.22.200.0/22;
+    set_real_ip_from 103.31.4.0/22;
+    set_real_ip_from 104.16.0.0/13;
+    set_real_ip_from 104.24.0.0/14;
+    set_real_ip_from 108.162.192.0/18;
+    set_real_ip_from 131.0.72.0/22;
+    set_real_ip_from 141.101.64.0/18;
+    set_real_ip_from 162.158.0.0/15;
+    set_real_ip_from 172.64.0.0/13;
+    set_real_ip_from 173.245.48.0/20;
+    set_real_ip_from 188.114.96.0/20;
+    set_real_ip_from 190.93.240.0/20;
+    set_real_ip_from 197.234.240.0/22;
+    set_real_ip_from 198.41.128.0/17;
+    set_real_ip_from 2400:cb00::/32;
+    set_real_ip_from 2606:4700::/32;
+    set_real_ip_from 2803:f800::/32;
+    set_real_ip_from 2405:b500::/32;
+    set_real_ip_from 2405:8100::/32;
+    set_real_ip_from 2a06:98c0::/29;
+    set_real_ip_from 2c0f:f248::/32;
+
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+  accessLogFormat: loki
