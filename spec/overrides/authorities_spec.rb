@@ -39,6 +39,19 @@ RSpec.describe 'knapsack local authorities', type: :request, singletenant: true 
     let(:marker) { 'Knapsack rights statement' }
     let(:content) { { 'terms' => [{ 'id' => 'http://example.com/knapsack', 'term' => marker, 'active' => true }] }.to_yaml }
 
+    # The suite seeds every vocabulary into the database before it starts, and Hyku
+    # serves a seeded vocabulary from there instead of from its file.
+    before { Qa::LocalAuthority.where(name:).destroy_all }
+
+    it "is what seeding loads" do
+      skip 'this Hyku serves vocabularies from their files only' unless defined?(LocalVocabularyService)
+
+      KnapsackOverrides.with_file("config/authorities/#{name}.yml", content) do
+        LocalVocabularyService.seed!
+        expect(served_labels(name)).to eq [marker]
+      end
+    end
+
     it "replaces Hyku's file" do
       expect(Rails.root.join('config', 'authorities', "#{name}.yml")).to exist
 
