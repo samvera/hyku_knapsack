@@ -38,10 +38,16 @@ module HykuKnapsack
       concerns = Hyrax.config.curation_concerns
       child_concerns = concerns.reject { |klass| barred_as_child?(klass) }
       concerns.each do |klass|
-        next unless klass.respond_to?(:valid_child_concerns=)
-
-        klass.valid_child_concerns = barred_as_parent?(klass) ? [] : child_concerns
+        children = barred_as_parent?(klass) ? [] : child_concerns
+        [klass, resolved_class(klass)].uniq.each do |model|
+          model.valid_child_concerns = children if model.respond_to?(:valid_child_concerns=)
+        end
       end
+    end
+
+    # Show pages read the list from this class, e.g. GenericWorkResource for GenericWork.
+    def resolved_class(klass)
+      Valkyrie.config.resource_class_resolver.call(klass.to_s)
     end
 
     def barred_as_child?(klass)

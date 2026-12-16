@@ -10,11 +10,16 @@ RSpec.describe HykuKnapsack::ReseedValidChildConcerns do
     Hyrax.config.curation_concerns.select { |klass| klass.respond_to?(:valid_child_concerns=) }
   end
   let(:expected) { Hyrax.config.curation_concerns.map(&:to_s) }
+  # The classes Solr documents resolve to, e.g. GenericWorkResource for GenericWork.
+  let(:resolved_types) do
+    work_types.map { |klass| Valkyrie.config.resource_class_resolver.call(klass.to_s) }
+              .select { |klass| klass.respond_to?(:valid_child_concerns=) }
+  end
 
   # Restore whatever the app booted with, so mutating the class attribute in an
   # example cannot leak into others.
   around do |example|
-    saved = work_types.index_with(&:valid_child_concerns)
+    saved = (work_types | resolved_types).index_with(&:valid_child_concerns)
     example.run
     saved.each { |klass, value| klass.valid_child_concerns = value }
   end
@@ -28,6 +33,17 @@ RSpec.describe HykuKnapsack::ReseedValidChildConcerns do
       described_class.call
 
       work_types.each do |klass|
+        expect(klass.valid_child_concerns.map(&:to_s)).to match_array(expected)
+      end
+    end
+
+    it 're-seeds the classes that show pages resolve works to' do
+      expect(resolved_types).to include(GenericWorkResource)
+      resolved_types.each { |klass| klass.valid_child_concerns = [] }
+
+      described_class.call
+
+      resolved_types.each do |klass|
         expect(klass.valid_child_concerns.map(&:to_s)).to match_array(expected)
       end
     end
