@@ -119,8 +119,9 @@ extraEnvVars: |-
     value: $GOOGLE_ANALYTICS_ID
   - name: GOOGLE_ANALYTICS_PROPERTY_ID
     value: "$GOOGLE_ANALYTICS_PROPERTY_ID"
+  # Store the service account key base64-encoded (Hyrax decodes it): raw JSON breaks this YAML and config/analytics.yml.
   - name: GOOGLE_ACCOUNT_JSON
-    value: $GOOGLE_ACCOUNT_JSON
+    value: '$GOOGLE_ACCOUNT_JSON'
   {{- with .Values.knapsack.goodJobMaxThreads }}
   - name: GOOD_JOB_MAX_THREADS
     value: {{ . | quote }}
@@ -291,6 +292,14 @@ externalSolrPassword: $SOLR_ADMIN_PASSWORD
 
 nginx:
   enabled: true
+  # The chart's default also mounts the uploads volume over public/assets and public/uv, hiding the assets built into the nginx image.
+  extraVolumeMounts:
+    - name: uploads
+      mountPath: /app/samvera/hyrax-webapp/public/system
+      subPath: public-system
+    - name: uploads
+      mountPath: /app/samvera/hyrax-webapp/public/uploads
+      subPath: public-uploads
   # Balances requests across web pods instead of pinning connections to one (samvera/hyrax#7771, chart 4.2.1+).
   upstream:
     leastConn: true
