@@ -156,6 +156,9 @@ extraEnvVars: |-
     value: "true"
   - name: HYRAX_VALKYRIE
     value: "true"
+  # hydra-derivatives otherwise uses ImageMagick, which is slower and needs far more memory for large images.
+  - name: IMAGE_PROCESSOR
+    value: libvips
   - name: INITIAL_ADMIN_EMAIL
     value: {{ .Values.knapsack.initialAdminEmail }}
   - name: INITIAL_ADMIN_PASSWORD
