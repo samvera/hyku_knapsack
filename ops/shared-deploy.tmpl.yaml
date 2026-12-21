@@ -240,11 +240,103 @@ worker:
     runAsGroup: 101
     fsGroup: 101
     fsGroupChangePolicy: "OnRootMismatch"
+  # GOOD_JOB_QUEUES from the worker-queues ConfigMap in extraDeploy; not in extraEnvVars, which the auxiliary worker shares.
+  extraEnvFrom:
+    - configMapRef:
+        name: '{{ include "hyrax.fullname" . }}-worker-queues'
 podSecurityContext:
   runAsUser: 1001
   runAsGroup: 101
   fsGroup: 101
   fsGroupChangePolicy: "OnRootMismatch"
+
+# Runs the `auxiliary` queue (large A/V derivatives) one job at a time in its own pods, so ffmpeg can't starve
+# the main worker. Not a chart value: rendered by extraDeploy below. With enabled: false the main worker runs that queue too.
+workerAuxiliary:
+  enabled: true
+  replicaCount: 1
+  terminationGracePeriodSeconds: 10800
+  # Defaults to worker.resources.
+  resources: {}
+
+extraDeploy:
+  - |-
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: {{ include "hyrax.fullname" . }}-worker-queues
+    data:
+      GOOD_JOB_QUEUES: {{ ternary "-auxiliary" "*" .Values.workerAuxiliary.enabled | quote }}
+  - |-
+    {{- if .Values.workerAuxiliary.enabled }}
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: {{ include "hyrax.fullname" . }}-auxiliary-worker
+      labels:
+        {{- include "hyrax.labels" . | nindent 4 }}
+    spec:
+      replicas: {{ .Values.workerAuxiliary.replicaCount }}
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: hyrax-auxiliary-worker
+          app.kubernetes.io/instance: {{ .Release.Name }}
+      template:
+        metadata:
+          {{- with .Values.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 8 }}
+          {{- end }}
+          labels:
+            app.kubernetes.io/name: hyrax-auxiliary-worker
+            app.kubernetes.io/instance: {{ .Release.Name }}
+        spec:
+          terminationGracePeriodSeconds: {{ .Values.workerAuxiliary.terminationGracePeriodSeconds }}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 8 }}
+          {{- end }}
+          serviceAccountName: {{ include "hyrax.serviceAccountName" . }}
+          securityContext:
+            {{- toYaml .Values.worker.podSecurityContext | nindent 8 }}
+          containers:
+            - name: {{ .Chart.Name }}-auxiliary-worker
+              image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag | default .Chart.AppVersion }}"
+              imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
+              envFrom:
+                - configMapRef:
+                    name: {{ include "hyrax.fullname" . }}-env
+                - secretRef:
+                    name: {{ include "hyrax.fullname" . }}
+              env:
+                {{- include "hyrax.tplvalues.render" (dict "value" .Values.extraEnvVars "context" .) | nindent 12 }}
+                - name: GOOD_JOB_QUEUES
+                  value: "auxiliary:1"
+              volumeMounts:
+                - name: derivatives
+                  mountPath: /app/samvera/derivatives
+                - name: uploads
+                  subPath: file_cache
+                  mountPath: /app/samvera/file_cache
+                - name: uploads
+                  subPath: uploads
+                  mountPath: /app/samvera/uploads
+                {{- with .Values.worker.extraVolumeMounts }}
+                {{- toYaml . | nindent 12 }}
+                {{- end }}
+              resources:
+                {{- toYaml (.Values.workerAuxiliary.resources | default .Values.worker.resources) | nindent 12 }}
+          volumes:
+            - name: derivatives
+              persistentVolumeClaim:
+                claimName: {{ include "hyrax.fullname" . }}-derivatives
+            - name: uploads
+              persistentVolumeClaim:
+                claimName: {{ include "hyrax.fullname" . }}-uploads
+            {{- with .Values.worker.extraVolumes }}
+            {{- toYaml . | nindent 8 }}
+            {{- end }}
+    {{- end }}
 
 embargoRelease:
   enabled: false
