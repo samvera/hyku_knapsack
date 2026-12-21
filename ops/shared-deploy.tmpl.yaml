@@ -253,11 +253,17 @@ podSecurityContext:
 # Runs the `auxiliary` queue (large A/V derivatives) one job at a time in its own pods, so ffmpeg can't starve
 # the main worker. Not a chart value: rendered by extraDeploy below. With enabled: false the main worker runs that queue too.
 workerAuxiliary:
-  enabled: true
+  enabled: false
   replicaCount: 1
   terminationGracePeriodSeconds: 10800
-  # Defaults to worker.resources.
-  resources: {}
+  # Above the main worker's: ffmpeg transcodes are CPU-bound and large files need the memory.
+  resources:
+    limits:
+      memory: "12Gi"
+      cpu: "3000m"
+    requests:
+      memory: "6Gi"
+      cpu: "2000m"
 
 extraDeploy:
   - |-
@@ -325,7 +331,7 @@ extraDeploy:
                 {{- toYaml . | nindent 12 }}
                 {{- end }}
               resources:
-                {{- toYaml (.Values.workerAuxiliary.resources | default .Values.worker.resources) | nindent 12 }}
+                {{- toYaml .Values.workerAuxiliary.resources | nindent 12 }}
           volumes:
             - name: derivatives
               persistentVolumeClaim:

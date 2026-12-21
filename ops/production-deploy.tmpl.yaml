@@ -77,6 +77,9 @@ worker:
       memory: "3Gi"
       cpu: "1250m"
 
+workerAuxiliary:
+  enabled: true
+
 fits:
   resources:
     limits:
