@@ -19,7 +19,7 @@ fi
 release_name="${1//_/-}"
 namespace="${2//_/-}"
 
-CHART_VERSION="${CHART_VERSION:-4.2.1}"
+CHART_VERSION="${CHART_VERSION:-4.6.0}"
 
 DEPLOY_IMAGE="${DEPLOY_IMAGE:-ghcr.io/samvera/hyku}"
 WORKER_IMAGE="${WORKER_IMAGE:-ghcr.io/samvera/hyku/worker}"
@@ -34,10 +34,6 @@ if [ -s ops/shared-deploy.tmpl.yaml ]; then
 fi
 
 helm pull --untar oci://ghcr.io/samvera/charts/hyrax --version $CHART_VERSION
-
-# TEMPORARY: 4.2.1's extraDeploy separators fail helm lint; overlay the fix from samvera/hyrax#7793 until it's released.
-curl -fsS -o hyrax/templates/extra-list.yaml \
-    "https://raw.githubusercontent.com/samvera/hyrax/6d0e148d843804292f3cccb621df9a412043b47d/chart/hyrax/templates/extra-list.yaml" || exit 1
 
 helm repo update
 
